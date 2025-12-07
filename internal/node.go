@@ -559,7 +559,7 @@ func extractSynchronizedBeforeSuiteAllProcsBody(arg any) (func(SpecContext, []by
 	v := reflect.ValueOf(arg)
 	hasContext, hasByte := false, false
 
-	if t.NumOut() > 0 || t.NumIn() > 2 {
+	if t.NumOut() > 1 || t.NumIn() > 2 {
 		return nil, false
 	} else if t.NumIn() == 2 && t.In(0).Implements(contextType) && t.In(1) == byteType {
 		hasContext, hasByte = true, true
@@ -568,6 +568,10 @@ func extractSynchronizedBeforeSuiteAllProcsBody(arg any) (func(SpecContext, []by
 	} else if t.NumIn() == 1 && t.In(0) == byteType {
 		hasByte = true
 	} else if t.NumIn() != 0 {
+		return nil, false
+	}
+
+	if t.NumOut() == 1 && !t.Out(0).Implements(contextType) {
 		return nil, false
 	}
 

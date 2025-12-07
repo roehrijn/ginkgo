@@ -852,6 +852,16 @@ var _ = Describe("Node", func() {
 					},
 					func(c context.Context, b []byte) { didRun, receivedContext, receivedBytes = true, c, b },
 					true, true),
+				Entry(nil,
+					func(c context.Context) []byte {
+						didRun, receivedContext = true, c
+						return []byte("the-bytes")
+					},
+					func(c context.Context, b []byte) context.Context {
+						didRun, receivedContext, receivedBytes = true, c, b
+						return c
+					},
+					true, true),
 			)
 
 			DescribeTable("The various possible errors for proc1", func(proc1 any) {
