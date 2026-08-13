@@ -426,6 +426,70 @@ var _ = Describe("The Parallel Support Client & Server", func() {
 					})
 				})
 
+				Describe("Mutexes", func() {
+					It("grants an unheld mutex and issues a token", func() {
+						resp, err := client.TryMutexLock("a-mutex", 1)
+						Ω(err).ShouldNot(HaveOccurred())
+						Ω(resp.Error).Should(BeEmpty())
+						Ω(resp.Token).ShouldNot(BeZero())
+						Ω(resp.ReclaimedFrom).Should(BeZero())
+					})
+
+					It("reports ErrorEarly while the mutex is held", func() {
+						Ω(client.TryMutexLock("a-mutex", 1)).Error().ShouldNot(HaveOccurred())
+
+						_, err := client.TryMutexLock("a-mutex", 2)
+						Ω(err).Should(MatchError(parallel_support.ErrorEarly))
+					})
+
+					It("grants the mutex again after it is unlocked", func() {
+						resp, err := client.TryMutexLock("a-mutex", 1)
+						Ω(err).ShouldNot(HaveOccurred())
+
+						unlockResp, err := client.MutexUnlock("a-mutex", resp.Token)
+						Ω(err).ShouldNot(HaveOccurred())
+						Ω(unlockResp.Error).Should(BeEmpty())
+
+						_, err = client.TryMutexLock("a-mutex", 2)
+						Ω(err).ShouldNot(HaveOccurred())
+					})
+
+					// Misuse travels in the response payload rather than as a status code, so that
+					// both protocols surface the identical message.
+					It("carries the server's misuse message back over the wire", func() {
+						Ω(client.TryMutexLock("a-mutex", 1)).Error().ShouldNot(HaveOccurred())
+
+						resp, err := client.MutexUnlock("a-mutex", 12345)
+						Ω(err).ShouldNot(HaveOccurred())
+						Ω(resp.Error).Should(ContainSubstring("was not locked by this handle"))
+					})
+
+					// The shared server above registers no liveness callbacks, so every process
+					// looks alive to it.  Reclaiming needs a server that knows when one exits.
+					Context("when the process holding the mutex exits", func() {
+						var liveClient parallel_support.Client
+						var exitChannels map[int]chan any
+
+						BeforeEach(func() {
+							_, liveClient, exitChannels = SetUpServerAndClient(3)
+						})
+
+						It("reclaims the mutex and reports who it was reclaimed from", func() {
+							Ω(liveClient.TryMutexLock("a-mutex", 2)).Error().ShouldNot(HaveOccurred())
+
+							_, err := liveClient.TryMutexLock("a-mutex", 1)
+							Ω(err).Should(MatchError(parallel_support.ErrorEarly))
+
+							close(exitChannels[2])
+
+							resp, err := liveClient.TryMutexLock("a-mutex", 1)
+							Ω(err).ShouldNot(HaveOccurred())
+							Ω(resp.Token).ShouldNot(BeZero())
+							Ω(resp.ReclaimedFrom).Should(Equal(2))
+						})
+					})
+				})
+
 				Describe("Aborting", func() {
 					It("should not abort by default", func() {
 						Ω(client.ShouldAbort()).Should(BeFalse())

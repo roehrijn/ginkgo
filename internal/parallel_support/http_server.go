@@ -59,6 +59,8 @@ func (server *httpServer) Start() {
 	mux.HandleFunc("/have-nonprimary-procs-finished", server.handleHaveNonprimaryProcsFinished)
 	mux.HandleFunc("/aggregated-nonprimary-procs-report", server.handleAggregatedNonprimaryProcsReport)
 	mux.HandleFunc("/counter", server.handleCounter)
+	mux.HandleFunc("/mutex-lock", server.handleMutexLock)
+	mux.HandleFunc("/mutex-unlock", server.handleMutexUnlock)
 	mux.HandleFunc("/up", server.handleUp)
 	mux.HandleFunc("/abort", server.handleAbort)
 
@@ -221,6 +223,30 @@ func (server *httpServer) handleCounter(writer http.ResponseWriter, request *htt
 		return
 	}
 	json.NewEncoder(writer).Encode(ParallelIndexCounter{Index: n})
+}
+
+func (server *httpServer) handleMutexLock(writer http.ResponseWriter, request *http.Request) {
+	var req MutexLockRequest
+	if !server.decode(writer, request, &req) {
+		return
+	}
+	var resp MutexLockResponse
+	if server.handleError(server.handler.MutexLock(req, &resp), writer) {
+		return
+	}
+	json.NewEncoder(writer).Encode(resp)
+}
+
+func (server *httpServer) handleMutexUnlock(writer http.ResponseWriter, request *http.Request) {
+	var req MutexUnlockRequest
+	if !server.decode(writer, request, &req) {
+		return
+	}
+	var resp MutexUnlockResponse
+	if server.handleError(server.handler.MutexUnlock(req, &resp), writer) {
+		return
+	}
+	json.NewEncoder(writer).Encode(resp)
 }
 
 func (server *httpServer) handleUp(writer http.ResponseWriter, request *http.Request) {

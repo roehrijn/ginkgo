@@ -23,6 +23,7 @@ type GinkgoTestingT = ginkgo.GinkgoTestingT
 type GinkgoTInterface = ginkgo.GinkgoTInterface
 type FullGinkgoTInterface = ginkgo.FullGinkgoTInterface
 type SpecContext = ginkgo.SpecContext
+type GinkgoMutexHandle = ginkgo.GinkgoMutexHandle
 type GinkgoTBWrapper = ginkgo.GinkgoTBWrapper
 type NodeArgsTransformer = ginkgo.NodeArgsTransformer
 
@@ -31,6 +32,7 @@ var GinkgoLogr = ginkgo.GinkgoLogr
 var GinkgoConfiguration = ginkgo.GinkgoConfiguration
 var GinkgoRandomSeed = ginkgo.GinkgoRandomSeed
 var GinkgoParallelProcess = ginkgo.GinkgoParallelProcess
+var GinkgoMutex = ginkgo.GinkgoMutex
 var GinkgoHelper = ginkgo.GinkgoHelper
 var GinkgoLabelFilter = ginkgo.GinkgoLabelFilter
 var GinkgoSemVerFilter = ginkgo.GinkgoSemVerFilter

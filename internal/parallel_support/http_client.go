@@ -147,6 +147,44 @@ func (client *httpClient) FetchNextCounter() (int, error) {
 	return counter.Index, err
 }
 
+// postAndDecode posts a request body and decodes the response.  Unlike poll it makes a single
+// attempt, surfacing ErrorEarly to the caller instead of sleeping on it.
+func (client *httpClient) postAndDecode(path string, request any, response any) error {
+	encoded, err := json.Marshal(request)
+	if err != nil {
+		return err
+	}
+	resp, err := http.Post(client.serverHost+path, "application/json", bytes.NewBuffer(encoded))
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusTooEarly:
+		return ErrorEarly
+	case http.StatusGone:
+		return ErrorGone
+	case http.StatusFailedDependency:
+		return ErrorFailed
+	case http.StatusOK:
+		return json.NewDecoder(resp.Body).Decode(response)
+	default:
+		return fmt.Errorf("received unexpected status code %d", resp.StatusCode)
+	}
+}
+
+func (client *httpClient) TryMutexLock(name string, proc int) (MutexLockResponse, error) {
+	var response MutexLockResponse
+	err := client.postAndDecode("/mutex-lock", MutexLockRequest{Name: name, Proc: proc}, &response)
+	return response, err
+}
+
+func (client *httpClient) MutexUnlock(name string, token uint64) (MutexUnlockResponse, error) {
+	var response MutexUnlockResponse
+	err := client.postAndDecode("/mutex-unlock", MutexUnlockRequest{Name: name, Token: token}, &response)
+	return response, err
+}
+
 func (client *httpClient) PostAbort() error {
 	return client.post("/abort", nil)
 }

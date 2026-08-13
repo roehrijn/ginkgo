@@ -67,7 +67,8 @@ type Suite struct {
 	*/
 	selectiveLock *sync.Mutex
 
-	client parallel_support.Client
+	client         parallel_support.Client
+	syncPrimitives SyncPrimitives
 }
 
 func NewSuite() *Suite {
@@ -119,6 +120,11 @@ func (suite *Suite) Run(description string, suiteLabels Labels, suiteSemVerConst
 
 	suite.phase = PhaseRun
 	suite.client = client
+	if client == nil {
+		suite.syncPrimitives = NewLocalSyncPrimitives()
+	} else {
+		suite.syncPrimitives = NewClientSyncPrimitives(client, suiteConfig.ParallelProcess)
+	}
 	suite.failer = failer
 	suite.reporter = reporter
 	suite.writer = writer
@@ -142,6 +148,16 @@ func (suite *Suite) Run(description string, suiteLabels Labels, suiteSemVerConst
 
 func (suite *Suite) InRunPhase() bool {
 	return suite.phase == PhaseRun
+}
+
+// SyncPrimitives returns the cross-process synchronization primitives for the running suite.  They
+// only exist during the run phase: before that Ginkgo has not yet connected to the parallel-support
+// server and does not know which process it is.
+func (suite *Suite) SyncPrimitives(name string, cl types.CodeLocation) (SyncPrimitives, error) {
+	if !suite.InRunPhase() {
+		return nil, types.GinkgoErrors.SyncPrimitiveOutsideOfRunPhase(name, cl)
+	}
+	return suite.syncPrimitives, nil
 }
 
 /*

@@ -30,6 +30,11 @@ type ServerHandler struct {
 	counterLock            *sync.Mutex
 	shouldAbort            bool
 
+	// syncStore is deliberately a named field rather than embedded: net/rpc registers every
+	// exported method on this handler and logs an error for any that isn't shaped
+	// func(T, *U) error, which promoted methods would not be.
+	syncStore *SyncStore
+
 	numSuiteDidBegins int
 	numSuiteDidEnds   int
 	aggregatedReport  types.Report
@@ -47,6 +52,7 @@ func newServerHandler(parallelTotal int, reporter reporters.Reporter) *ServerHan
 		parallelTotal:     parallelTotal,
 		outputDestination: os.Stdout,
 		done:              make(chan any),
+		syncStore:         NewSyncStore(),
 	}
 }
 
@@ -133,6 +139,17 @@ func (handler *ServerHandler) procIsAlive(proc int) bool {
 	return alive()
 }
 
+// procsAlive snapshots the liveness of every process.  Callers must take this snapshot before
+// locking the sync store: procIsAlive takes handler.lock, and the store must never be entered while
+// holding it.
+func (handler *ServerHandler) procsAlive() []bool {
+	alive := make([]bool, handler.parallelTotal+1)
+	for proc := 1; proc <= handler.parallelTotal; proc++ {
+		alive[proc] = handler.procIsAlive(proc)
+	}
+	return alive
+}
+
 func (handler *ServerHandler) haveNonprimaryProcsFinished() bool {
 	for i := 2; i <= handler.parallelTotal; i++ {
 		if handler.procIsAlive(i) {
@@ -216,6 +233,18 @@ func (handler *ServerHandler) Counter(_ Void, counter *int) error {
 	defer handler.counterLock.Unlock()
 	*counter = handler.counter
 	handler.counter++
+	return nil
+}
+
+func (handler *ServerHandler) MutexLock(req MutexLockRequest, out *MutexLockResponse) error {
+	alive := handler.procsAlive()
+	resp, err := handler.syncStore.MutexLock(req, alive)
+	*out = resp
+	return err
+}
+
+func (handler *ServerHandler) MutexUnlock(req MutexUnlockRequest, out *MutexUnlockResponse) error {
+	*out = handler.syncStore.MutexUnlock(req)
 	return nil
 }
 

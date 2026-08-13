@@ -455,7 +455,7 @@ func (g ginkgoErrors) InvalidEmptyComponentForSemVerConstraint(cl CodeLocation) 
 		Heading:      "Invalid Empty Component for ComponentSemVerConstraint",
 		Message:      "ComponentSemVerConstraint requires a non-empty component name",
 		CodeLocation: cl,
-		DocLink: "spec-semantic-version-filtering",
+		DocLink:      "spec-semantic-version-filtering",
 	}
 }
 
@@ -561,6 +561,23 @@ func (g ginkgoErrors) SynchronizedBeforeSuiteDisappearedOnProc1() error {
 	return GinkgoError{
 		Heading: "Process #1 disappeared before SynchronizedBeforeSuite could report back",
 		Message: "Ginkgo parallel process #1 disappeared before the first SynchronizedBeforeSuite function completed.  This suite will now abort.",
+	}
+}
+
+func (g ginkgoErrors) SyncPrimitiveOutsideOfRunPhase(name string, cl CodeLocation) error {
+	return GinkgoError{
+		Heading:      "Ginkgo detected an issue with your spec structure",
+		Message:      formatter.F(`It looks like you are using {{bold}}%s{{/}} outside of a running spec.  You can construct it anywhere, but you can only lock and unlock it inside a runnable node such as It or BeforeEach - not inside the body of a container such as Describe or Context.`, name),
+		CodeLocation: cl,
+		DocLink:      "serializing-access-to-a-shared-resource-with-ginkgomutex",
+	}
+}
+
+func (g ginkgoErrors) SyncPrimitiveAborted(name string) error {
+	return GinkgoError{
+		Heading: "Suite aborted while waiting on a synchronization primitive",
+		Message: fmt.Sprintf("This process was waiting on %s when the suite began aborting.  The wait was abandoned so this process can shut down.", name),
+		DocLink: "serializing-access-to-a-shared-resource-with-ginkgomutex",
 	}
 }
 

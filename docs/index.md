@@ -5166,6 +5166,43 @@ BeforeSuite(func() {
 
 now each process will have its own unique port.
 
+#### Serializing Access to a Shared Resource with GinkgoMutex
+
+The patterns above work by _sharding_ a resource: each parallel process gets its own port, its own directory, its own database.  Sometimes that isn't possible.  You might be testing against a single external service that only supports one client at a time, or manipulating a piece of global configuration that every spec must take turns with.
+
+`GinkgoMutex` gives you a named mutual-exclusion lock that spans every parallel process in the suite:
+
+```go
+var configLock = GinkgoMutex("global-config")
+
+var _ = Describe("the widget service", func() {
+  It("behaves correctly in strict mode", func(ctx SpecContext) {
+    Expect(configLock.Lock(ctx)).To(Succeed())
+    defer configLock.Unlock()
+
+    Expect(service.SetMode("strict")).To(Succeed())
+    DeferCleanup(service.SetMode, "default")
+
+    // no other spec, on any process, can be in this section right now
+    Expect(service.Do()).To(Succeed())
+  }, SpecTimeout(time.Minute))
+})
+```
+
+You construct the mutex once - a package-level variable is the natural home - and every process that names the same string gets the same lock.  `Lock` blocks until the mutex is free, and returns an error if it can't acquire it.  `Unlock` releases it.
+
+Because `Lock` takes a `context.Context` it plays well with [interruptible nodes](#spec-timeouts-and-interruptible-nodes): a spec that would otherwise wait forever is released when its `SpecTimeout` or `NodeTimeout` fires, or when you interrupt the suite.  Passing the spec's `SpecContext` and setting a timeout, as above, is strongly recommended - it turns a deadlock into a legible spec failure.
+
+A few properties are worth internalizing:
+
+- **`Unlock` is your responsibility.**  Pair every `Lock` with a `defer` or a `DeferCleanup` so that a failing spec still releases the lock.
+- **The mutex is not reentrant.**  Locking it twice without unlocking in between will block until your context is cancelled, even within a single process.
+- **There is no fairness guarantee.**  If several processes are waiting, the order in which they acquire the mutex is unspecified.
+- **A crashed holder is recovered from.**  If the process holding the mutex exits without unlocking it, Ginkgo hands the mutex to the next waiter and notes which process it was reclaimed from.  Keep in mind that the resource the mutex was guarding may have been left in an unknown state.
+- **It works in serial suites too.**  When you aren't running in parallel the mutex is process-local, so specs that use it behave identically under `ginkgo` and `ginkgo -p`.  Note that a serial suite has no crash recovery - only your context can break a deadlock.
+
+If you `Lock` from inside a goroutine you launch yourself, remember `defer GinkgoRecover()` as described in [Spec Subjects: It](#spec-subjects-it).
+
 #### Patterns for Testing against Databases
 Stateful services that store data in external databases benefit greatly from a robust comprehensive test suite.  Unfortunately, many testers shy away from full-stack testing that includes the database for fear of slowing their suites down.  Fake/mock databases only get you so far, however.  In this section we outline patterns for spinning up real databases and testing against them in ways that are parallelizable and, therefore, able to leverage the many cores in modern machines to keep our full-stack tests fast.
 

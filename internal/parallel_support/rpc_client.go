@@ -35,22 +35,30 @@ func (client *rpcClient) Close() error {
 	return client.client.Close()
 }
 
+// mapRPCError recovers the sentinel errors from the strings net/rpc flattens them into.
+func mapRPCError(err error) error {
+	if err == nil {
+		return nil
+	}
+	switch err.Error() {
+	case ErrorEarly.Error():
+		return ErrorEarly
+	case ErrorGone.Error():
+		return ErrorGone
+	case ErrorFailed.Error():
+		return ErrorFailed
+	default:
+		return err
+	}
+}
+
 func (client *rpcClient) poll(method string, data any) error {
 	for {
-		err := client.client.Call(method, voidSender, data)
-		if err == nil {
-			return nil
-		}
-		switch err.Error() {
-		case ErrorEarly.Error():
-			time.Sleep(POLLING_INTERVAL)
-		case ErrorGone.Error():
-			return ErrorGone
-		case ErrorFailed.Error():
-			return ErrorFailed
-		default:
+		err := mapRPCError(client.client.Call(method, voidSender, data))
+		if err != ErrorEarly {
 			return err
 		}
+		time.Sleep(POLLING_INTERVAL)
 	}
 }
 
@@ -117,6 +125,18 @@ func (client *rpcClient) BlockUntilAggregatedNonprimaryProcsReport() (types.Repo
 		return types.Report{}, types.GinkgoErrors.AggregatedReportUnavailableDueToNodeDisappearing()
 	}
 	return report, err
+}
+
+func (client *rpcClient) TryMutexLock(name string, proc int) (MutexLockResponse, error) {
+	var response MutexLockResponse
+	err := client.client.Call("Server.MutexLock", MutexLockRequest{Name: name, Proc: proc}, &response)
+	return response, mapRPCError(err)
+}
+
+func (client *rpcClient) MutexUnlock(name string, token uint64) (MutexUnlockResponse, error) {
+	var response MutexUnlockResponse
+	err := client.client.Call("Server.MutexUnlock", MutexUnlockRequest{Name: name, Token: token}, &response)
+	return response, mapRPCError(err)
 }
 
 func (client *rpcClient) FetchNextCounter() (int, error) {
